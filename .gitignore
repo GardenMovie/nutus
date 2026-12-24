@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+
+# MediaPipe model files, downloaded from Google's public model bucket (see DEVLOG.md)
+models/*.task

@@ -1,0 +1,33 @@
+[project]
+name = "gesture-control"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "mediapipe>=1.4.0",
+    "numpy>=2.5.5",
+    "opencv-python>=5.1.0.95",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+files = ["gesture", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["mediapipe.*"]
+ignore_missing_imports = true
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
