@@ -39,7 +39,7 @@ class Clock:
 
 def test_engages_after_hold_at_the_current_volume():
     c = Clock()
-    assert c.show(0.2, pinch()) == {"Right"}
+    assert c.show(0.07, pinch()) == {"Right"}
     assert c.control.drag is None
     c.show(0.2, pinch())
     assert c.volume == 50

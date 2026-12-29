@@ -47,7 +47,7 @@ class PinchControl:
     def __init__(
         self,
         read_volume: Callable[[], int | None],
-        hold_ms: int = 250,
+        hold_ms: int = 100,
         close_at: float = 0.25,
         open_at: float = 0.4,
         min_index_ratio: float = 0.9,  # a fist also brings the tips together, with a curled index
