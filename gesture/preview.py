@@ -15,6 +15,7 @@ from dataclasses import asdict, replace
 
 import cv2
 
+from gesture.duck import HeadDuck
 from gesture.fingers import down_fingers, finger_ratios, thumb_spread
 from gesture.head import FACE_OVAL, NOSE_TIP, Head, HeadTracker
 from gesture.pinch import Drag, PinchControl, pinch_gap
@@ -191,11 +192,18 @@ def main() -> None:
     parser.add_argument(
         "--volume", action="store_true", help="let a pinch-drag change the system volume"
     )
+    parser.add_argument(
+        "--duck",
+        action="store_true",
+        help="lower the volume while your head is turned past +30 yaw",
+    )
     parser.add_argument("--no-head", action="store_true", help="skip head tracking")
     parser.add_argument(
         "--head-every", type=int, default=1, help="run head tracking every N frames"
     )
     args = parser.parse_args()
+    if args.duck and args.no_head:
+        parser.error("--duck needs head tracking, so it can't be used with --no-head")
 
     cap = cv2.VideoCapture(args.device, cv2.CAP_V4L2)
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*"MJPG"))
@@ -212,6 +220,7 @@ def main() -> None:
     last_event = "-"
     pinch = PinchControl(read_volume)
     sent_volume: int | None = None
+    duck = HeadDuck(read_volume, set_volume) if args.duck else None
     frame_no = 0
     start = time.monotonic()
     fps, last = 0.0, start
@@ -234,6 +243,8 @@ def main() -> None:
             if dt > 0:
                 fps = 0.9 * fps + 0.1 / dt if fps else 1 / dt  # smoothed
 
+            if duck and not pinch.drag:
+                duck.update(head.yaw if head else None, now)
             was_dragging = pinch.drag
             pinching = pinch.update(hands, now, frame.shape[1] / frame.shape[0])
             drag = pinch.drag
@@ -245,6 +256,8 @@ def main() -> None:
             if drag and args.volume and drag.volume != sent_volume:
                 set_volume(drag.volume)
                 sent_volume = drag.volume
+                if duck:
+                    duck.forget()  # a volume set by hand replaces the saved one
             if was_dragging and not drag:
                 end = {"ts": round(time.time(), 3), "event": "pinch_end"}
                 print(json.dumps(end | {"volume": was_dragging.volume}), flush=True)
@@ -267,6 +280,9 @@ def main() -> None:
             draw_state(frame, recognizer.state(now), recognizer.remaining(now), last_event)
             if drag:
                 draw_drag(frame, drag, pinch.max_volume)
+            if duck and duck.saved is not None:
+                text = f"Looking away: volume lowered from {duck.saved}%"
+                put_text(frame, text, (14, 140), 0.9, (0, 220, 255))
             if args.debug:
                 draw_debug(frame, hands)
             draw_hud(frame, fps, len(hands), head, head_tracker is not None)
@@ -274,6 +290,8 @@ def main() -> None:
             if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                 break
     finally:
+        if duck:
+            duck.restore()  # don't leave the volume low after quitting
         tracker.close()
         if head_tracker:
             head_tracker.close()
