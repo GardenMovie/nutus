@@ -1,6 +1,7 @@
 """Camera preview with hand landmarks, recognizer state and frame rate.
 
-Open palm arms, then 1-5 fingers up fires an event. Events are printed as JSON lines.
+Open palm arms, then 1-5 fingers up fires an event. A held pinch drags the volume left or right.
+Events are printed as JSON lines.
 
 Run: uv run python -m gesture.preview [--device 0] [--width 1280 --height 720]
 Press q or Esc in the window to quit.
@@ -16,6 +17,7 @@ import cv2
 
 from gesture.fingers import down_fingers, finger_ratios, thumb_spread
 from gesture.head import FACE_OVAL, NOSE_TIP, Head, HeadTracker
+from gesture.pinch import Drag, PinchControl, pinch_gap
 from gesture.recognizer import Recognizer
 from gesture.tracker import HAND_CONNECTIONS, Hand, HandTracker
 
@@ -78,6 +80,7 @@ def draw_debug(frame, hands: list[Hand]) -> None:
             f"{hand.label[0]} "
             + " ".join(f"{v:.2f}" for v in r)
             + f" | spread {thumb_spread(hand.landmarks):.2f}"
+            + f" | pinch {pinch_gap(hand.landmarks, frame.shape[1] / h):.2f}"
         )
         put_text(frame, text, (14, h - 20 - i * 32), 0.8, (0, 255, 255))
 
@@ -131,6 +134,49 @@ def switch_workspace(n: int) -> None:
         print(f"Workspace switch failed: {(result.stdout + result.stderr).strip()}", flush=True)
 
 
+SINK = "@DEFAULT_AUDIO_SINK@"
+
+
+def read_volume() -> int | None:
+    """Current volume in percent, or None if it can't be read."""
+    try:
+        out = subprocess.run(
+            ["wpctl", "get-volume", SINK], check=True, capture_output=True, text=True, timeout=1
+        ).stdout
+        return round(float(out.split()[1]) * 100)  # "Volume: 0.45"
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError) as e:
+        print(f"Could not read the volume: {e}", flush=True)
+        return None
+
+
+def set_volume(percent: int) -> None:
+    cmd = ["wpctl", "set-volume", SINK, f"{percent}%"]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, timeout=1)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"Could not set the volume: {e}", flush=True)
+
+
+def draw_drag(frame, drag: Drag, max_volume: int) -> None:
+    """The string from the anchor to the pinch, and a volume bar along the bottom."""
+    h, w = frame.shape[:2]
+    ax, ay = int(drag.anchor[0] * w), int(drag.anchor[1] * h)
+    px = int(drag.point[0] * w)
+    color = (0, 220, 255)
+    cv2.line(frame, (ax, ay - 30), (ax, ay + 30), (255, 255, 255), 3, cv2.LINE_AA)  # anchor
+    cv2.line(frame, (ax, ay), (px, ay), color, 4, cv2.LINE_AA)
+    cv2.circle(frame, (px, ay), 12, color, -1, cv2.LINE_AA)
+    put_text(frame, f"{drag.volume - drag.start_volume:+d}", (px - 20, ay - 24), 0.8, color)
+
+    x0, x1, y = w // 4, 3 * w // 4, h - 100
+    fill = x0 + (x1 - x0) * drag.volume // max_volume
+    full = x0 + (x1 - x0) * 100 // max_volume
+    cv2.rectangle(frame, (x0, y), (x1, y + 20), (40, 40, 40), -1)
+    cv2.rectangle(frame, (x0, y), (fill, y + 20), color, -1)
+    cv2.line(frame, (full, y - 6), (full, y + 26), (255, 255, 255), 2)  # 100% mark
+    put_text(frame, f"Volume {drag.volume}%", (x0, y - 14), 0.9, (255, 255, 255))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--device", type=int, default=0)
@@ -141,6 +187,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--switch", action="store_true", help="switch to Hyprland workspace 1-5 on fired events"
+    )
+    parser.add_argument(
+        "--volume", action="store_true", help="let a pinch-drag change the system volume"
     )
     parser.add_argument("--no-head", action="store_true", help="skip head tracking")
     parser.add_argument(
@@ -161,6 +210,8 @@ def main() -> None:
     head: Head | None = None
     recognizer = Recognizer()
     last_event = "-"
+    pinch = PinchControl(read_volume)
+    sent_volume: int | None = None
     frame_no = 0
     start = time.monotonic()
     fps, last = 0.0, start
@@ -183,7 +234,24 @@ def main() -> None:
             if dt > 0:
                 fps = 0.9 * fps + 0.1 / dt if fps else 1 / dt  # smoothed
 
-            for record in recognizer.update(hands, now):
+            was_dragging = pinch.drag
+            pinching = pinch.update(hands, now, frame.shape[1] / frame.shape[0])
+            drag = pinch.drag
+            if drag and not was_dragging:
+                recognizer.disarm()
+                sent_volume = drag.volume
+                last_event = "pinch (volume)"
+                print(json.dumps({"ts": round(time.time(), 3), "event": "pinch_start"}), flush=True)
+            if drag and args.volume and drag.volume != sent_volume:
+                set_volume(drag.volume)
+                sent_volume = drag.volume
+            if was_dragging and not drag:
+                end = {"ts": round(time.time(), 3), "event": "pinch_end"}
+                print(json.dumps(end | {"volume": was_dragging.volume}), flush=True)
+
+            # A pinching hand is not a finger count.
+            posing = [hand for hand in hands if hand.label not in pinching]
+            for record in recognizer.update(posing, now):
                 # The recognizer runs on the monotonic clock; the log uses wall-clock time.
                 print(json.dumps(asdict(replace(record, ts=round(time.time(), 3)))), flush=True)
                 if record.status != "suppressed":
@@ -197,6 +265,8 @@ def main() -> None:
                 draw_head(frame, head)
             draw_down_fingers(frame, down_fingers(recognizer.fingers))
             draw_state(frame, recognizer.state(now), recognizer.remaining(now), last_event)
+            if drag:
+                draw_drag(frame, drag, pinch.max_volume)
             if args.debug:
                 draw_debug(frame, hands)
             draw_hud(frame, fps, len(hands), head, head_tracker is not None)

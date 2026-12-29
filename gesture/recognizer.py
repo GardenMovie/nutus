@@ -63,6 +63,9 @@ class Recognizer:
         """Seconds left to make a gesture, 0 when idle."""
         return max(self._armed_until - now, 0.0)
 
+    def disarm(self) -> None:
+        self._armed_until = 0.0
+
     def update(self, hands, now: float) -> list[Record]:
         """Feed one frame. hands: objects with .label, .score and .landmarks. now: seconds."""
         self.fingers = self._fingers.update(hands)

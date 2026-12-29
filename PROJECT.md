@@ -104,12 +104,13 @@ The timing values are starting points to tune.
 |---|---|---|
 | `open_palm` held | Static | Arms the system. Does not run a command. |
 | `fingers_1` to `fingers_5` | Static | Milestone 2. Number of fingers up. |
+| Pinch and drag | Continuous | Thumb and index pinched, other three closed. Right raises the volume, left lowers it, measured from where the pinch started. Needs no arming. |
 | `swipe_left`, `swipe_right` | Motion | Milestone 4. Directions are from the user's point of view, so account for camera mirroring. |
 | Head facing away | Head pose | Milestone 5. Pauses recognition. |
 
 ## False trigger rules
 
-- Commands fire only while armed.
+- Commands fire only while armed. The exception is pinch-and-drag, which must be held before it engages.
 - A static pose must be stable for `pose_hold_ms`.
 - Arming is one shot: one gesture within `armed_window_ms` fires and disarms. With no gesture, it disarms.
 - A pose that armed or fired must be released before it counts again.

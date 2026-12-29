@@ -2,6 +2,17 @@
 
 What failed and how it was fixed. Newest first.
 
+## 2026-12-29: Wrist twist for volume failed edge-on
+
+- **Tried:** a doorknob twist to control volume, measuring the knuckle line's angle from MediaPipe's 3D world landmarks.
+- **What went wrong:** tracking broke down when the hand was seen edge-on.
+- **Fix:** dropped rotation. Volume now follows a thumb-and-index pinch dragged left or right, which keeps the hand facing the camera.
+
+## 2026-12-29: A thumb moved inward still counted as up
+
+- **What went wrong:** the thumb was judged by how much it curled, but it mostly moves toward the center of the palm while staying straight.
+- **Fix:** judge it by the distance from thumb tip to index knuckle, relative to palm size.
+
 ## 2026-12-21: Dropped uv for a plain venv
 
 - uv was chosen so the project could run on Python 3.12, on the assumption that MediaPipe might not support the system's 3.14.
