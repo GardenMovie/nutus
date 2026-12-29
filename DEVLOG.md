@@ -2,6 +2,11 @@
 
 What failed and how it was fixed. Newest first.
 
+## 2026-12-29: Scratching my nose armed the system
+
+- **What went wrong:** the back of a hand with all five fingers out counted as an open palm.
+- **Fix:** arming now needs the palm toward the camera, worked out from handedness and which way the index and pinky knuckles sit around the wrist. Not yet confirmed on camera.
+
 ## 2026-12-29: Wrist twist for volume failed edge-on
 
 - **Tried:** a doorknob twist to control volume, measuring the knuckle line's angle from MediaPipe's 3D world landmarks.
