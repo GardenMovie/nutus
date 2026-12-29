@@ -18,7 +18,6 @@ from gesture.fingers import down_fingers, finger_ratios, thumb_spread
 from gesture.head import FACE_OVAL, NOSE_TIP, Head, HeadTracker
 from gesture.recognizer import Recognizer
 from gesture.tracker import HAND_CONNECTIONS, Hand, HandTracker
-from gesture.twist import twist_angle
 
 HEAD = (255, 200, 80)
 BONE = (255, 255, 255)
@@ -71,7 +70,7 @@ def draw_head(frame, head: Head) -> None:
 
 
 def draw_debug(frame, hands: list[Hand]) -> None:
-    """Raw metrics per hand, for tuning: five finger ratios, thumb spread and wrist twist."""
+    """Raw finger metrics per hand, for tuning: five ratios (thumb..pinky) and the thumb spread."""
     h = frame.shape[0]
     for i, hand in enumerate(hands):
         r = finger_ratios(hand.landmarks)
@@ -80,8 +79,6 @@ def draw_debug(frame, hands: list[Hand]) -> None:
             + " ".join(f"{v:.2f}" for v in r)
             + f" | spread {thumb_spread(hand.landmarks):.2f}"
         )
-        twist = twist_angle(hand.world)
-        text += " | twist --" if twist is None else f" | twist {twist:+4.0f}"
         put_text(frame, text, (14, h - 20 - i * 32), 0.8, (0, 255, 255))
 
 
