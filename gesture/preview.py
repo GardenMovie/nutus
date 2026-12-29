@@ -208,7 +208,7 @@ def main() -> None:
         "--switch", action="store_true", help="switch to Hyprland workspace 1-5 on fired events"
     )
     parser.add_argument(
-        "--volume", action="store_true", help="let a pinch-drag change the volume and play/pause"
+        "--volume", action="store_true", help="turn on pinch controls: volume and play/pause"
     )
     parser.add_argument(
         "--duck",
@@ -265,14 +265,16 @@ def main() -> None:
                 duck.update(head.yaw if head else None, now)
             was_dragging = pinch.drag
             was_mode = was_dragging.mode if was_dragging else None
-            pinching = pinch.update(hands, now, frame.shape[1] / frame.shape[0])
+            pinching = (
+                pinch.update(hands, now, frame.shape[1] / frame.shape[0]) if args.volume else set()
+            )
             drag = pinch.drag
             if drag and not was_dragging:
                 recognizer.disarm()
                 sent_volume = drag.volume
                 last_event = "pinch"
                 print(json.dumps({"ts": round(time.time(), 3), "event": "pinch_start"}), flush=True)
-            if drag and args.volume and drag.volume != sent_volume:
+            if drag and drag.volume != sent_volume:
                 set_volume(drag.volume)
                 sent_volume = drag.volume
                 if duck:
@@ -280,8 +282,7 @@ def main() -> None:
             if drag and drag.mode == "play_pause" and was_mode != "play_pause":
                 last_event = "play_pause"
                 print(json.dumps({"ts": round(time.time(), 3), "event": "play_pause"}), flush=True)
-                if args.volume:
-                    play_pause()
+                play_pause()
             if was_dragging and not drag:
                 end = {"ts": round(time.time(), 3), "event": "pinch_end"}
                 print(json.dumps(end | {"volume": was_dragging.volume}), flush=True)
