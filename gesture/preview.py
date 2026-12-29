@@ -1,16 +1,21 @@
-"""Milestone 1: camera preview with hand landmarks and frame rate.
+"""Camera preview with hand landmarks, recognizer state and frame rate.
+
+Open palm arms, then 1-5 fingers up fires an event. Events are printed as JSON lines.
 
 Run: uv run python -m gesture.preview [--device 0] [--width 1280 --height 720]
 Press q or Esc in the window to quit.
 """
 
 import argparse
+import json
 import time
+from dataclasses import asdict, replace
 
 import cv2
 
-from gesture.fingers import FingerTracker, down_fingers, finger_ratios, thumb_spread
+from gesture.fingers import down_fingers, finger_ratios, thumb_spread
 from gesture.head import FACE_OVAL, NOSE_TIP, Head, HeadTracker
+from gesture.recognizer import Recognizer
 from gesture.tracker import HAND_CONNECTIONS, Hand, HandTracker
 
 HEAD = (255, 200, 80)
@@ -98,6 +103,21 @@ def draw_hud(frame, fps: float, hands: int, head: Head | None, head_enabled: boo
         put_text(frame, line, (14, 32 + i * 32), 0.9, (255, 255, 255))
 
 
+STATE_COLORS = {"idle": (200, 200, 200), "armed": (80, 220, 120), "cooldown": (0, 180, 255)}
+
+
+def draw_state(frame, state: str, remaining: float, last_event: str) -> None:
+    """Recognizer state and last event, large and centred at the top so it reads on video."""
+    w = frame.shape[1]
+    title = state.upper() if state == "idle" else f"{state.upper()} {remaining:.1f}s"
+    lines = [(title, 1.4, STATE_COLORS[state]), (f"Last: {last_event}", 0.9, (255, 255, 255))]
+    y = 48
+    for text, scale, color in lines:
+        tw = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0]
+        put_text(frame, text, ((w - tw) // 2, y), scale, color)
+        y += 44
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--device", type=int, default=0)
@@ -123,7 +143,8 @@ def main() -> None:
     tracker = HandTracker()
     head_tracker = None if args.no_head else HeadTracker()
     head: Head | None = None
-    fingers = FingerTracker()
+    recognizer = Recognizer()
+    last_event = "-"
     frame_no = 0
     start = time.monotonic()
     fps, last = 0.0, start
@@ -146,11 +167,18 @@ def main() -> None:
             if dt > 0:
                 fps = 0.9 * fps + 0.1 / dt if fps else 1 / dt  # smoothed
 
+            for record in recognizer.update(hands, now):
+                # The recognizer runs on the monotonic clock; the log uses wall-clock time.
+                print(json.dumps(asdict(replace(record, ts=round(time.time(), 3)))), flush=True)
+                if record.status != "suppressed":
+                    last_event = f"{record.event} ({record.status})"
+
             for hand in hands:
                 draw_hand(frame, hand)
             if head:
                 draw_head(frame, head)
-            draw_down_fingers(frame, down_fingers(fingers.update(hands)))
+            draw_down_fingers(frame, down_fingers(recognizer.fingers))
+            draw_state(frame, recognizer.state(now), recognizer.remaining(now), last_event)
             if args.debug:
                 draw_debug(frame, hands)
             draw_hud(frame, fps, len(hands), head, head_tracker is not None)
