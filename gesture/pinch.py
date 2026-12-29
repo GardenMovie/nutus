@@ -1,9 +1,13 @@
-"""Pinch-and-drag volume control. Pure logic: no camera, no MediaPipe, no audio.
+"""Pinch-and-drag controls. Pure logic: no camera, no MediaPipe, no audio.
 
 Hold a thumb-to-index pinch with the other three fingers closed. Where it was first held is the
-anchor, at the current volume. The volume then follows the pinch's horizontal distance from the
-anchor, like pulling a string: right is louder, left is quieter, back at the anchor is where it
-started. Opening the pinch keeps the last value.
+anchor. The first clear movement picks the control for the rest of that pinch:
+
+- Sideways: the volume follows the horizontal distance from the anchor, like pulling a string.
+  Right is louder, left is quieter, back at the anchor is where it started.
+- Down: asks for play/pause, once.
+
+Opening the pinch ends it and keeps the last volume.
 """
 
 import math
@@ -36,6 +40,7 @@ class Drag:
     start_volume: int
     volume: int
     last_seen: float
+    mode: str | None = None  # "volume" or "play_pause", once the movement is clear
 
 
 class PinchControl:
@@ -48,6 +53,8 @@ class PinchControl:
         min_index_ratio: float = 0.9,  # a fist also brings the tips together, with a curled index
         points_per_palm: float = 40.0,
         max_volume: int = 200,
+        dead_zone: float = 0.25,  # palm lengths of sideways movement before the volume moves
+        pull_down: float = 0.8,  # palm lengths downward for play/pause
         lost_ms: int = 300,
     ):
         self.read_volume = read_volume
@@ -57,6 +64,8 @@ class PinchControl:
         self.min_index_ratio = min_index_ratio
         self.points_per_palm = points_per_palm
         self.max_volume = max_volume
+        self.dead_zone = dead_zone
+        self.pull_down = pull_down
         self.lost = lost_ms / 1000
         self.drag: Drag | None = None
         self._fingers = FingerTracker()
@@ -120,7 +129,17 @@ class PinchControl:
         x, y = _midpoint(hand.landmarks)
         # Light smoothing against landmark jitter.
         drag.point = ((drag.point[0] + x) / 2, (drag.point[1] + y) / 2)
-        offset = (drag.point[0] - drag.anchor[0]) / drag.palm
+        dx = (drag.point[0] - drag.anchor[0]) / drag.palm
+        dy = (drag.point[1] - drag.anchor[1]) / aspect / drag.palm  # positive = down
+        if drag.mode is None:
+            if abs(dx) > self.dead_zone and abs(dx) > abs(dy):
+                drag.mode = "volume"
+            elif dy >= self.pull_down and dy > abs(dx):
+                drag.mode = "play_pause"
+        if drag.mode != "volume":
+            return
+        # Measured from the edge of the dead zone, so the volume doesn't jump on leaving it.
+        offset = math.copysign(max(abs(dx) - self.dead_zone, 0.0), dx)
         volume = round(drag.start_volume + offset * self.points_per_palm)
         drag.volume = max(0, min(self.max_volume, volume))
 

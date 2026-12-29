@@ -158,12 +158,25 @@ def set_volume(percent: int) -> None:
         print(f"Could not set the volume: {e}", flush=True)
 
 
+def play_pause() -> None:
+    try:
+        subprocess.run(["playerctl", "play-pause"], check=True, capture_output=True, timeout=1)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"Could not play or pause: {e}", flush=True)
+
+
 def draw_drag(frame, drag: Drag, max_volume: int) -> None:
-    """The string from the anchor to the pinch, and a volume bar along the bottom."""
+    """The string from the anchor to the pinch, and a volume bar unless it was pulled down."""
     h, w = frame.shape[:2]
     ax, ay = int(drag.anchor[0] * w), int(drag.anchor[1] * h)
-    px = int(drag.point[0] * w)
+    px, py = int(drag.point[0] * w), int(drag.point[1] * h)
     color = (0, 220, 255)
+    if drag.mode == "play_pause":
+        cv2.line(frame, (ax - 30, ay), (ax + 30, ay), (255, 255, 255), 3, cv2.LINE_AA)
+        cv2.line(frame, (ax, ay), (ax, py), color, 4, cv2.LINE_AA)
+        cv2.circle(frame, (ax, py), 12, color, -1, cv2.LINE_AA)
+        put_text(frame, "PLAY / PAUSE", (ax + 24, py + 8), 0.9, color)
+        return
     cv2.line(frame, (ax, ay - 30), (ax, ay + 30), (255, 255, 255), 3, cv2.LINE_AA)  # anchor
     cv2.line(frame, (ax, ay), (px, ay), color, 4, cv2.LINE_AA)
     cv2.circle(frame, (px, ay), 12, color, -1, cv2.LINE_AA)
@@ -190,7 +203,7 @@ def main() -> None:
         "--switch", action="store_true", help="switch to Hyprland workspace 1-5 on fired events"
     )
     parser.add_argument(
-        "--volume", action="store_true", help="let a pinch-drag change the system volume"
+        "--volume", action="store_true", help="let a pinch-drag change the volume and play/pause"
     )
     parser.add_argument(
         "--duck",
@@ -246,18 +259,24 @@ def main() -> None:
             if duck and not pinch.drag:
                 duck.update(head.yaw if head else None, now)
             was_dragging = pinch.drag
+            was_mode = was_dragging.mode if was_dragging else None
             pinching = pinch.update(hands, now, frame.shape[1] / frame.shape[0])
             drag = pinch.drag
             if drag and not was_dragging:
                 recognizer.disarm()
                 sent_volume = drag.volume
-                last_event = "pinch (volume)"
+                last_event = "pinch"
                 print(json.dumps({"ts": round(time.time(), 3), "event": "pinch_start"}), flush=True)
             if drag and args.volume and drag.volume != sent_volume:
                 set_volume(drag.volume)
                 sent_volume = drag.volume
                 if duck:
                     duck.forget()  # a volume set by hand replaces the saved one
+            if drag and drag.mode == "play_pause" and was_mode != "play_pause":
+                last_event = "play_pause"
+                print(json.dumps({"ts": round(time.time(), 3), "event": "play_pause"}), flush=True)
+                if args.volume:
+                    play_pause()
             if was_dragging and not drag:
                 end = {"ts": round(time.time(), 3), "event": "pinch_end"}
                 print(json.dumps(end | {"volume": was_dragging.volume}), flush=True)
