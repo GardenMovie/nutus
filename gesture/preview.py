@@ -195,7 +195,7 @@ def main() -> None:
     parser.add_argument(
         "--duck",
         action="store_true",
-        help="lower the volume while your head is turned past +30 yaw",
+        help="lower the volume while your head is turned past +40 yaw",
     )
     parser.add_argument("--no-head", action="store_true", help="skip head tracking")
     parser.add_argument(

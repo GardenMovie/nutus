@@ -13,9 +13,9 @@ class HeadDuck:
         self,
         read_volume: Callable[[], int | None],
         set_volume: Callable[[int], None],
-        yaw_limit: float = 30.0,
+        yaw_limit: float = 40.0,
         share: float = 0.2,
-        hold_ms: int = 500,
+        hold_ms: int = 250,
     ):
         self.read_volume = read_volume
         self.set_volume = set_volume

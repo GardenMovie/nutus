@@ -115,7 +115,7 @@ The timing values are starting points to tune.
 - Arming is one shot: one gesture within `armed_window_ms` fires and disarms. With no gesture, it disarms.
 - A pose that armed or fired must be released before it counts again.
 - Measure distances relative to hand size so behavior doesn't depend on distance from the camera.
-- Head movement arms or pauses, and does not run commands. The exception is lowering the volume to 20% while the head is turned past +30 yaw, restored on return.
+- Head movement arms or pauses, and does not run commands. The exception is lowering the volume to 20% while the head is turned past +40 yaw, restored on return.
 
 ## Milestones
 

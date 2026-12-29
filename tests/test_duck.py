@@ -26,7 +26,7 @@ def test_turning_away_lowers_and_turning_back_restores():
 
 def test_a_glance_does_nothing():
     a = Audio()
-    a.look(0.3, 45)
+    a.look(0.15, 45)
     a.look(1, 0)
     assert a.volume == 90
 
