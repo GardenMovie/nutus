@@ -54,7 +54,7 @@ class PinchControl:
         points_per_palm: float = 40.0,
         max_volume: int = 200,
         dead_zone: float = 0.25,  # palm lengths of sideways movement before the volume moves
-        pull_down: float = 0.8,  # palm lengths downward for play/pause
+        pull_down: float = 0.4,  # palm lengths downward for play/pause
         lost_ms: int = 300,
     ):
         self.read_volume = read_volume

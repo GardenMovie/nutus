@@ -97,7 +97,7 @@ def test_sideways_first_locks_out_play_pause():
 
 
 def test_a_small_dip_or_pulling_up_does_nothing():
-    for dy in (0.1, -0.4):
+    for dy in (0.05, -0.4):
         c = Clock()
         c.show(0.5, pinch())
         c.show(0.5, pinch(dy=dy))
