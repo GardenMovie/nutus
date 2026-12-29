@@ -47,6 +47,22 @@ def thumb_spread(lm: Sequence[Point]) -> float:
     return _dist(lm[4], lm[5]) / palm if palm > 1e-6 else 0.0
 
 
+def palm_facing(lm: Sequence[Point], label: str, aspect: float = 1.0) -> bool:
+    """Whether the palm, not the back of the hand, is toward the camera.
+
+    Seen from the front, the index and pinky knuckles go round the wrist in opposite directions
+    for the two sides of a hand, whichever way the hand is rotated. Assumes a mirrored frame and
+    labels from the user's point of view. An edge-on hand counts as not facing.
+    """
+    ax, ay = lm[5][0] - lm[WRIST][0], (lm[5][1] - lm[WRIST][1]) / aspect
+    bx, by = lm[PINKY_MCP][0] - lm[WRIST][0], (lm[PINKY_MCP][1] - lm[WRIST][1]) / aspect
+    size = math.hypot(ax, ay) * math.hypot(bx, by)
+    if size < 1e-9:
+        return False
+    turn = (ax * by - ay * bx) / size  # sine of the angle from the index to the pinky knuckle
+    return (-turn if label == "Right" else turn) > 0.2
+
+
 class FingerState:
     """Up/down per finger with hysteresis, so a ratio hovering near the line doesn't flicker."""
 

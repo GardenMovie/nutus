@@ -16,7 +16,7 @@ from dataclasses import asdict, replace
 import cv2
 
 from gesture.duck import HeadDuck
-from gesture.fingers import down_fingers, finger_ratios, thumb_spread
+from gesture.fingers import down_fingers, finger_ratios, palm_facing, thumb_spread
 from gesture.head import FACE_OVAL, NOSE_TIP, Head, HeadTracker
 from gesture.pinch import Drag, PinchControl, pinch_gap
 from gesture.recognizer import Recognizer
@@ -82,6 +82,11 @@ def draw_debug(frame, hands: list[Hand]) -> None:
             + " ".join(f"{v:.2f}" for v in r)
             + f" | spread {thumb_spread(hand.landmarks):.2f}"
             + f" | pinch {pinch_gap(hand.landmarks, frame.shape[1] / h):.2f}"
+            + (
+                " | palm"
+                if palm_facing(hand.landmarks, hand.label, frame.shape[1] / h)
+                else " | back"
+            )
         )
         put_text(frame, text, (14, h - 20 - i * 32), 0.8, (0, 255, 255))
 
@@ -283,7 +288,7 @@ def main() -> None:
 
             # A pinching hand is not a finger count.
             posing = [hand for hand in hands if hand.label not in pinching]
-            for record in recognizer.update(posing, now):
+            for record in recognizer.update(posing, now, frame.shape[1] / frame.shape[0]):
                 # The recognizer runs on the monotonic clock; the log uses wall-clock time.
                 print(json.dumps(asdict(replace(record, ts=round(time.time(), 3)))), flush=True)
                 if record.status != "suppressed":

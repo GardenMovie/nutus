@@ -102,7 +102,7 @@ The timing values are starting points to tune.
 
 | Event | Type | Notes |
 |---|---|---|
-| `open_palm` held | Static | Arms the system. Does not run a command. |
+| `open_palm` held | Static | Arms the system, only with the palm toward the camera. Does not run a command. |
 | `fingers_1` to `fingers_5` | Static | Milestone 2. Number of fingers up. |
 | Pinch and drag | Continuous | Thumb and index pinched, other three closed. Right raises the volume, left lowers it, measured from where the pinch started. Pulling down instead plays or pauses. Needs no arming. |
 | `swipe_left`, `swipe_right` | Motion | Milestone 4. Directions are from the user's point of view, so account for camera mirroring. |

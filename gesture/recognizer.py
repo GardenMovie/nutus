@@ -1,6 +1,7 @@
 """One-shot arming, hold and release on top of finger counts. Pure logic: no camera, no MediaPipe.
 
-Open palm (five fingers up) held for `arm_hold_ms` arms the recognizer for `armed_window_ms`.
+Open palm (five fingers up, palm toward the camera) held for `arm_hold_ms` arms the recognizer
+for `armed_window_ms`.
 While armed, holding 1-5 fingers up for `pose_hold_ms` fires "fingers_<n>" and disarms. With no
 gesture in the window it disarms by itself. A fist (zero) does nothing. A pose that has armed or
 fired must be released before it counts again, so "fingers_5" needs the palm to be closed or
@@ -9,7 +10,7 @@ changed and then opened again.
 
 from dataclasses import dataclass
 
-from gesture.fingers import FingerTracker
+from gesture.fingers import FingerTracker, palm_facing
 
 PALM = 5
 
@@ -32,6 +33,7 @@ class _Pose:
 
     count: int
     since: float
+    facing: bool = True  # palm toward the camera; only tracked for an open hand
     reported: str | None = None  # last thing logged for this pose, so it isn't logged every frame
 
 
@@ -66,8 +68,9 @@ class Recognizer:
     def disarm(self) -> None:
         self._armed_until = 0.0
 
-    def update(self, hands, now: float) -> list[Record]:
-        """Feed one frame. hands: objects with .label, .score and .landmarks. now: seconds."""
+    def update(self, hands, now: float, aspect: float = 1.0) -> list[Record]:
+        """Feed one frame. hands: objects with .label, .score and .landmarks. now: seconds.
+        aspect: frame width / height."""
         self.fingers = self._fingers.update(hands)
         counts = {label: sum(up) for label, up in self.fingers.items()}
         self._release(counts, now)
@@ -78,9 +81,11 @@ class Recognizer:
         records = []
         for hand in hands:
             count = counts[hand.label]
+            facing = count != PALM or palm_facing(hand.landmarks, hand.label, aspect)
             pose = self._poses.get(hand.label)
-            if pose is None or pose.count != count:
-                pose = self._poses[hand.label] = _Pose(count, now)
+            # Turning an open hand over restarts the hold.
+            if pose is None or pose.count != count or pose.facing != facing:
+                pose = self._poses[hand.label] = _Pose(count, now, facing)
             record = self._check(hand, pose, now)
             if record:
                 records.append(record)
@@ -119,6 +124,8 @@ class Recognizer:
         if self.state(now) == "idle":
             if pose.count != PALM:
                 return record("suppressed", reason="not_armed")
+            if not pose.facing:
+                return record("suppressed", reason="back_of_hand")
             if held < self.arm_hold:
                 return None
             self._armed_until = now + self.armed_window

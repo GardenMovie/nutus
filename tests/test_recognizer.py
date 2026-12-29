@@ -12,10 +12,14 @@ class FakeHand:
     score: float = 0.9
 
 
-def hand(count, label="Right"):
+def hand(count, label="Right", back=False):
     """A hand with `count` fingers up, raised in the order index..pinky, then the thumb."""
     up = {name: i < count for i, name in enumerate(("index", "middle", "ring", "pinky"))}
-    return FakeHand(make_hand(thumb_up=count == 5, **up), label)
+    lm = make_hand(thumb_up=count == 5, **up)
+    # As built, the thumb is on the left: a left palm. Mirror it for a right palm.
+    if (label == "Right") != back:
+        lm = [(1 - x, y, z) for x, y, z in lm]
+    return FakeHand(lm, label)
 
 
 class Clock:
@@ -46,6 +50,21 @@ def test_palm_arms_once():
     c = Clock()
     assert summary(c.show(1.5, hand(5))) == [("open_palm", "armed", None)]
     assert c.rec.state(c.t) == "armed"
+
+
+def test_back_of_the_hand_does_not_arm():
+    for label in ("Right", "Left"):
+        c = Clock()
+        records = c.show(1.5, hand(5, label, back=True))
+        assert summary(records) == [("open_palm", "suppressed", "back_of_hand")]
+        assert c.rec.state(c.t) == "idle"
+
+
+def test_turning_the_hand_over_restarts_the_hold():
+    c = Clock()
+    c.show(1, hand(5, back=True))
+    assert c.show(0.4, hand(5)) == []
+    assert summary(c.show(0.3, hand(5))) == [("open_palm", "armed", None)]
 
 
 def test_short_palm_does_not_arm():
