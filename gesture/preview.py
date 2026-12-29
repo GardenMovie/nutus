@@ -9,7 +9,6 @@ import time
 
 import cv2
 
-from gesture.circle import CircleDetector, tip_and_size
 from gesture.fingers import FingerTracker, down_fingers, finger_ratios, thumb_spread
 from gesture.head import FACE_OVAL, NOSE_TIP, Head, HeadTracker
 from gesture.tracker import HAND_CONNECTIONS, Hand, HandTracker
@@ -142,7 +141,6 @@ def main() -> None:
     head_tracker = None if args.no_head else HeadTracker()
     head: Head | None = None
     fingers = FingerTracker()
-    circle = CircleDetector()
     frame_no = 0
     start = time.monotonic()
     fps, last = 0.0, start
@@ -164,16 +162,6 @@ def main() -> None:
             last = now
             if dt > 0:
                 fps = 0.9 * fps + 0.1 / dt if fps else 1 / dt  # smoothed
-
-            # Raw circle detection on the first tracked hand's index fingertip. No arming, no gating.
-            fh, fw = frame.shape[:2]
-            if hands:
-                tip, size = tip_and_size(hands[0].landmarks, fw / fh)
-                events = circle.update(tip, size, now)
-            else:
-                events = circle.update(None, 0.0, now)
-            for ev in events:
-                print(f"{time.time():.3f} {ev}", flush=True)
 
             for hand in hands:
                 draw_hand(frame, hand)
