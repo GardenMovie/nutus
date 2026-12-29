@@ -38,9 +38,10 @@ def finger_ratios(lm: Sequence[Point]) -> list[float]:
 
 
 def thumb_spread(lm: Sequence[Point]) -> float:
-    """Candidate thumb metric: thumb tip to index knuckle, over palm size (wrist to middle knuckle).
+    """Thumb tip to index knuckle, over palm size (wrist to middle knuckle).
 
-    Large when the thumb sticks out away from the hand, small when it is tucked against it.
+    Large when the thumb sticks out away from the hand, small when it is moved in over the palm,
+    whether it curls or stays straight.
     """
     palm = _dist(lm[WRIST], lm[9])
     return _dist(lm[4], lm[5]) / palm if palm > 1e-6 else 0.0
@@ -49,15 +50,15 @@ def thumb_spread(lm: Sequence[Point]) -> float:
 class FingerState:
     """Up/down per finger with hysteresis, so a ratio hovering near the line doesn't flicker."""
 
-    # The thumb has its own thresholds: measured on a real hand, its ratio is about 1.1 when
-    # relaxed or stuck out and 0.6-0.7 when tucked or in a fist, so it never reaches the 1.2
-    # that the other fingers need.
+    # The thumb is judged by thumb_spread, not its ratio, because it moves in over the palm without
+    # curling much. Measured on a real hand: 0.38 and up in an open palm, 0.28-0.38 tucked behind
+    # four fingers, 0.25-0.30 tucked in a peace sign, 0.10-0.15 in a fist.
     def __init__(
         self,
         up_at: float = 1.2,
         down_at: float = 1.0,
-        thumb_up_at: float = 0.98,
-        thumb_down_at: float = 0.82,
+        thumb_up_at: float = 0.38,
+        thumb_down_at: float = 0.34,
     ):
         self.up_at = [thumb_up_at] + [up_at] * 4
         self.down_at = [thumb_down_at] + [down_at] * 4
@@ -65,7 +66,8 @@ class FingerState:
 
     def update(self, lm: Sequence[Point]) -> list[bool]:
         """Returns a list of five booleans, True = finger up."""
-        for i, r in enumerate(finger_ratios(lm)):
+        values = [thumb_spread(lm), *finger_ratios(lm)[1:]]
+        for i, r in enumerate(values):
             if self.up[i] is None:
                 self.up[i] = r >= (self.up_at[i] + self.down_at[i]) / 2
             elif self.up[i] and r < self.down_at[i]:

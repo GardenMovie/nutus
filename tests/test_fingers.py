@@ -1,6 +1,12 @@
 from dataclasses import dataclass
 
-from gesture.fingers import FingerState, FingerTracker, down_fingers, finger_ratios
+from gesture.fingers import (
+    FingerState,
+    FingerTracker,
+    down_fingers,
+    finger_ratios,
+    thumb_spread,
+)
 
 # Synthetic right-hand-ish layout in normalized image coords, wrist at the bottom, fingers pointing up.
 _MCP_X = {"index": 0.45, "middle": 0.50, "ring": 0.55, "pinky": 0.60}
@@ -24,7 +30,7 @@ def make_hand(thumb_up=True, **up):
             lm[base + 3] = (x, 0.68, 0.0)
     lm[1], lm[2] = (0.40, 0.85, 0.0), (0.35, 0.78, 0.0)
     lm[3] = (0.30, 0.72, 0.0)
-    lm[4] = (0.22, 0.62, 0.0) if thumb_up else (0.52, 0.70, 0.0)  # folded across the palm
+    lm[4] = (0.22, 0.62, 0.0) if thumb_up else (0.50, 0.69, 0.0)  # moved in over the palm
     return lm
 
 
@@ -64,24 +70,23 @@ def test_hysteresis_no_flicker_near_threshold():
 
 
 def test_thumb_matches_measured_real_hand_values():
-    # Real readings: ratio ~1.1 relaxed or stuck out, 0.6 tucked, 0.69 in a fist.
-    # With the pinky base at (0.6, 0.65) and the thumb IP at (0.30, 0.72), the tip's x sets the ratio.
-    def thumb_ratio_hand(ratio):
+    # Real spread readings: 0.38+ open palm, 0.25-0.30 tucked in a peace sign, 0.10-0.15 fist.
+    # The index knuckle is at (0.45, 0.65) and the palm is 0.25 long.
+    def spread_hand(spread):
         lm = make_hand()
-        base = ((0.6 - 0.30) ** 2 + (0.65 - 0.72) ** 2) ** 0.5
-        lm[4] = (0.6 - ratio * base, 0.65, 0.0)
-        assert abs(finger_ratios(lm)[0] - ratio) < 0.01
+        lm[4] = (0.45 - spread * 0.25, 0.65, 0.0)
+        assert abs(thumb_spread(lm) - spread) < 1e-6
         return lm
 
-    assert FingerState().update(thumb_ratio_hand(1.1))[0] is True
-    assert FingerState().update(thumb_ratio_hand(0.69))[0] is False
-    assert FingerState().update(thumb_ratio_hand(0.6))[0] is False
-    # And it flips with the thumb's own hysteresis: 1.1 up, 0.9 (in between) stays up.
+    assert FingerState().update(spread_hand(0.45))[0] is True
+    assert FingerState().update(spread_hand(0.30))[0] is False
+    assert FingerState().update(spread_hand(0.12))[0] is False
+    # Hysteresis: a reading between the thresholds keeps the previous state.
     s = FingerState()
-    assert s.update(thumb_ratio_hand(1.1))[0] is True
-    assert s.update(thumb_ratio_hand(0.9))[0] is True
-    assert s.update(thumb_ratio_hand(0.7))[0] is False
-    assert s.update(thumb_ratio_hand(0.9))[0] is False
+    assert s.update(spread_hand(0.45))[0] is True
+    assert s.update(spread_hand(0.36))[0] is True
+    assert s.update(spread_hand(0.32))[0] is False
+    assert s.update(spread_hand(0.36))[0] is False
 
 
 @dataclass
