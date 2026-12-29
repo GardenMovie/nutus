@@ -20,6 +20,22 @@ TIP = (60, 60, 255)
 FINGERTIPS = {4, 8, 12, 16, 20}
 
 
+def put_text(
+    frame, text: str, org: tuple[int, int], scale: float, color: tuple[int, int, int]
+) -> None:
+    """Outlined text on a 20% black box, so it stays readable over a bright background."""
+    x, y = org
+    (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
+    h, w = frame.shape[:2]
+    x0, x1 = max(x - 6, 0), min(x + tw + 6, w)
+    y0, y1 = max(y - th - 6, 0), min(y + base + 2, h)
+    if x0 < x1 and y0 < y1:
+        box = frame[y0:y1, x0:x1]
+        box[:] = cv2.convertScaleAbs(box, alpha=0.8)
+    cv2.putText(frame, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), 4, cv2.LINE_AA)
+    cv2.putText(frame, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, color, 2, cv2.LINE_AA)
+
+
 def draw_hand(frame, hand: Hand) -> None:
     h, w = frame.shape[:2]
     pts = [(int(x * w), int(y * h)) for x, y, _ in hand.landmarks]
@@ -36,20 +52,7 @@ def draw_hand(frame, hand: Hand) -> None:
         )
     # Label above the wrist.
     wx, wy = pts[0]
-    text = f"{hand.label} {hand.score:.0%}"
-    cv2.putText(
-        frame, text, (wx - 40, wy + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA
-    )
-    cv2.putText(
-        frame,
-        text,
-        (wx - 40, wy + 30),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.7,
-        (255, 255, 255),
-        2,
-        cv2.LINE_AA,
-    )
+    put_text(frame, f"{hand.label} {hand.score:.0%}", (wx - 40, wy + 30), 0.7, (255, 255, 255))
 
 
 def draw_head(frame, head: Head) -> None:
@@ -70,11 +73,7 @@ def draw_debug(frame, hands: list[Hand]) -> None:
             + " ".join(f"{v:.2f}" for v in r)
             + f" | spread {thumb_spread(hand.landmarks):.2f}"
         )
-        y = h - 20 - i * 32
-        cv2.putText(frame, text, (14, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4, cv2.LINE_AA)
-        cv2.putText(
-            frame, text, (14, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2, cv2.LINE_AA
-        )
+        put_text(frame, text, (14, h - 20 - i * 32), 0.8, (0, 255, 255))
 
 
 def draw_down_fingers(frame, labels: list[str]) -> None:
@@ -83,19 +82,7 @@ def draw_down_fingers(frame, labels: list[str]) -> None:
     for i, text in enumerate(labels):
         y = 32 + i * 32
         x = w - 14 - cv2.getTextSize(f"{text} down", cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2)[0][0]
-        cv2.putText(
-            frame, f"{text} down", (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 5, cv2.LINE_AA
-        )
-        cv2.putText(
-            frame,
-            f"{text} down",
-            (x, y),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.9,
-            (80, 80, 255),
-            2,
-            cv2.LINE_AA,
-        )
+        put_text(frame, f"{text} down", (x, y), 0.9, (80, 80, 255))
 
 
 def draw_hud(frame, fps: float, hands: int, head: Head | None, head_enabled: bool) -> None:
@@ -108,11 +95,7 @@ def draw_hud(frame, fps: float, hands: int, head: Head | None, head_enabled: boo
         else:
             lines.append("Head: no face")
     for i, line in enumerate(lines):
-        y = 32 + i * 32
-        cv2.putText(frame, line, (14, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 5, cv2.LINE_AA)
-        cv2.putText(
-            frame, line, (14, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA
-        )
+        put_text(frame, line, (14, 32 + i * 32), 0.9, (255, 255, 255))
 
 
 def main() -> None:
