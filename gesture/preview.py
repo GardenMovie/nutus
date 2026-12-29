@@ -30,9 +30,14 @@ FINGERTIPS = {4, 8, 12, 16, 20}
 
 
 def put_text(
-    frame, text: str, org: tuple[int, int], scale: float, color: tuple[int, int, int]
+    frame,
+    text: str,
+    org: tuple[int, int],
+    scale: float,
+    color: tuple[int, int, int],
+    shade: float = 0.2,
 ) -> None:
-    """Outlined text on a 20% black box, so it stays readable over a bright background."""
+    """Outlined text on a black box (`shade` opaque), readable over a bright background."""
     x, y = org
     (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
     h, w = frame.shape[:2]
@@ -40,7 +45,7 @@ def put_text(
     y0, y1 = max(y - th - 6, 0), min(y + base + 2, h)
     if x0 < x1 and y0 < y1:
         box = frame[y0:y1, x0:x1]
-        box[:] = cv2.convertScaleAbs(box, alpha=0.8)
+        box[:] = cv2.convertScaleAbs(box, alpha=1 - shade)
     cv2.putText(frame, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), 4, cv2.LINE_AA)
     cv2.putText(frame, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, color, 2, cv2.LINE_AA)
 
@@ -113,18 +118,21 @@ def draw_hud(frame, fps: float, hands: int, head: Head | None, head_enabled: boo
         put_text(frame, line, (14, 32 + i * 32), 0.9, (255, 255, 255))
 
 
-STATE_COLORS = {"idle": (200, 200, 200), "armed": (80, 220, 120)}
+STATE_COLORS = {"idle": (255, 255, 255), "armed": (80, 220, 120)}
 
 
 def draw_state(frame, state: str, remaining: float, last_event: str) -> None:
     """Recognizer state and last event, large and centred at the top so it reads on video."""
     w = frame.shape[1]
     title = state.upper() if state == "idle" else f"{state.upper()} {remaining:.1f}s"
-    lines = [(title, 1.4, STATE_COLORS[state]), (f"Last: {last_event}", 0.9, (255, 255, 255))]
+    lines = [
+        (title, 1.4, STATE_COLORS[state], 0.6),  # darker box: the state has to read on a phone
+        (f"Last: {last_event}", 0.9, (255, 255, 255), 0.2),
+    ]
     y = 48
-    for text, scale, color in lines:
+    for text, scale, color, shade in lines:
         tw = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0]
-        put_text(frame, text, ((w - tw) // 2, y), scale, color)
+        put_text(frame, text, ((w - tw) // 2, y), scale, color, shade)
         y += 44
 
 
