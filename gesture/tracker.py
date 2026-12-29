@@ -1,6 +1,6 @@
 """MediaPipe hand tracking. Turns a BGR frame into plain landmark data."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import cv2
@@ -26,6 +26,8 @@ class Hand:
     label: str  # "Left" / "Right", from the user's point of view
     score: float
     landmarks: list[tuple[float, float, float]]
+    # The same 21 points in metres around the hand's centre, for measuring angles in 3D.
+    world: list[tuple[float, float, float]] = field(default_factory=list)
 
 
 class HandTracker:
@@ -48,12 +50,15 @@ class HandTracker:
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
         result = self._landmarker.detect_for_video(image, timestamp_ms)
         hands = []
-        for lms, handed in zip(result.hand_landmarks, result.handedness):
+        for lms, world, handed in zip(
+            result.hand_landmarks, result.hand_world_landmarks, result.handedness
+        ):
             hands.append(
                 Hand(
                     label=handed[0].category_name,
                     score=handed[0].score,
                     landmarks=[(p.x, p.y, p.z) for p in lms],
+                    world=[(p.x, p.y, p.z) for p in world],
                 )
             )
         return hands
