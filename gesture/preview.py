@@ -8,6 +8,7 @@ Press q or Esc in the window to quit.
 
 import argparse
 import json
+import subprocess
 import time
 from dataclasses import asdict, replace
 
@@ -118,6 +119,18 @@ def draw_state(frame, state: str, remaining: float, last_event: str) -> None:
         y += 44
 
 
+def switch_workspace(n: int) -> None:
+    """Crude stand-in for the dispatcher. The syntax is for Hyprland's Lua config."""
+    cmd = ["hyprctl", "dispatch", f"hl.dsp.focus({{ workspace = {n} }})"]
+    try:
+        result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=1)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"Workspace switch failed: {e}", flush=True)
+        return
+    if result.stdout.strip() != "ok":
+        print(f"Workspace switch failed: {(result.stdout + result.stderr).strip()}", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--device", type=int, default=0)
@@ -125,6 +138,9 @@ def main() -> None:
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument(
         "--debug", action="store_true", help="show raw finger metrics at the bottom"
+    )
+    parser.add_argument(
+        "--switch", action="store_true", help="switch to Hyprland workspace 1-5 on fired events"
     )
     parser.add_argument("--no-head", action="store_true", help="skip head tracking")
     parser.add_argument(
@@ -172,6 +188,8 @@ def main() -> None:
                 print(json.dumps(asdict(replace(record, ts=round(time.time(), 3)))), flush=True)
                 if record.status != "suppressed":
                     last_event = f"{record.event} ({record.status})"
+                if args.switch and record.status == "fired":
+                    switch_workspace(int(record.event.removeprefix("fingers_")))
 
             for hand in hands:
                 draw_hand(frame, hand)
