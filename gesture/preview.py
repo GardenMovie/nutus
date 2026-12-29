@@ -104,7 +104,7 @@ def draw_hud(frame, fps: float, hands: int, head: Head | None, head_enabled: boo
         put_text(frame, line, (14, 32 + i * 32), 0.9, (255, 255, 255))
 
 
-STATE_COLORS = {"idle": (200, 200, 200), "armed": (80, 220, 120), "cooldown": (0, 180, 255)}
+STATE_COLORS = {"idle": (200, 200, 200), "armed": (80, 220, 120)}
 
 
 def draw_state(frame, state: str, remaining: float, last_event: str) -> None:

@@ -82,19 +82,33 @@ def test_fist_does_nothing():
     assert c.show(1, hand(0)) == []
 
 
-def test_cooldown_suppresses_the_next_pose():
+def test_one_gesture_disarms():
+    c = Clock()
+    c.show(0.7, hand(5))
+    assert summary(c.show(0.3, hand(1))) == [("fingers_1", "fired", None)]
+    assert c.rec.state(c.t) == "idle"
+    assert summary(c.show(0.5, hand(2))) == [("fingers_2", "suppressed", "not_armed")]
+
+
+def test_palm_again_rearms_after_a_gesture():
     c = Clock()
     c.show(0.7, hand(5))
     c.show(0.3, hand(1))
-    assert summary(c.show(0.4, hand(2))) == [("fingers_2", "suppressed", "cooldown")]
-    # Still held once the cooldown ends, and the arm window is still open.
-    assert summary(c.show(0.5, hand(2))) == [("fingers_2", "fired", None)]
+    assert summary(c.show(0.7, hand(5))) == [("open_palm", "armed", None)]
+
+
+def test_gesture_late_in_the_window_still_fires():
+    c = Clock()
+    c.show(0.7, hand(5))
+    c.show(1.8, hand(0))
+    assert summary(c.show(0.3, hand(3))) == [("fingers_3", "fired", None)]
 
 
 def test_arming_expires():
     c = Clock()
     c.show(0.7, hand(5))
     c.show(2.5, hand(0))
+    assert c.rec.state(c.t) == "idle"
     assert summary(c.show(1, hand(3))) == [("fingers_3", "suppressed", "not_armed")]
 
 

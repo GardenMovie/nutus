@@ -87,9 +87,8 @@ device = 0
 
 [recognizer]
 arm_hold_ms = 500
-armed_window_ms = 2000
+armed_window_ms = 2500
 pose_hold_ms = 250
-cooldown_ms = 800
 
 [bindings]
 swipe_left  = "hyprctl dispatch workspace e+1"
@@ -104,7 +103,7 @@ The timing values are starting points to tune.
 | Event | Type | Notes |
 |---|---|---|
 | `open_palm` held | Static | Arms the system. Does not run a command. |
-| `fist`, `victory`, `thumbs_up` | Static | Milestone 2 |
+| `fingers_1` to `fingers_5` | Static | Milestone 2. Number of fingers up. |
 | `swipe_left`, `swipe_right` | Motion | Milestone 4. Directions are from the user's point of view, so account for camera mirroring. |
 | Head facing away | Head pose | Milestone 5. Pauses recognition. |
 
@@ -112,7 +111,8 @@ The timing values are starting points to tune.
 
 - Commands fire only while armed.
 - A static pose must be stable for `pose_hold_ms`.
-- After an event fires, ignore input for `cooldown_ms`, and require the pose to be released before it can repeat.
+- Arming is one shot: one gesture within `armed_window_ms` fires and disarms. With no gesture, it disarms.
+- A pose that armed or fired must be released before it counts again.
 - Measure distances relative to hand size so behavior doesn't depend on distance from the camera.
 - Head movement arms or pauses. It does not run commands.
 
@@ -122,7 +122,7 @@ Finish and demonstrate each one before starting the next.
 
 1. **Preview:** window showing the camera feed, landmarks and frame rate.
    Done when hands are tracked at the user's normal sitting position.
-2. **Static poses:** recognizer with arming, hold and cooldown, printing events.
+2. **Static poses:** recognizer with arming, hold and release, printing events.
    Done when each pose emits exactly one event per deliberate gesture.
 3. **Dispatcher:** event socket, config file and command execution, with a `--dry-run` flag.
    Done when a pose switches a workspace and another opens an app.
@@ -135,13 +135,13 @@ Finish and demonstrate each one before starting the next.
 
 - From milestone 2, log every event with a timestamp, and whether it was armed, fired or suppressed (with the reason).
 - Provide a way to save landmark sequences (not video) and replay them through the recognizer.
-- Unit test the arming, hold and cooldown logic with synthetic input.
+- Unit test the arming, hold and release logic with synthetic input.
 - Real-camera behavior needs the user to check it. Say what to try and what should happen, and don't report it as working until the user confirms.
 
 ## Content series
 
 The user plans to post about this build on LinkedIn, so:
 
-- The preview window should look clear on video: landmarks, current state (idle, armed, cooldown) and the last event.
+- The preview window should look clear on video: landmarks, current state (idle, armed) and the last event.
 - Keep notes in `DEVLOG.md` on what failed and how it was fixed.
 - At each milestone, remind the user to record a clip, including the failures.

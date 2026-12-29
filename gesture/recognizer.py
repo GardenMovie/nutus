@@ -1,9 +1,10 @@
-"""Arming, hold, cooldown and release on top of finger counts. Pure logic: no camera, no MediaPipe.
+"""One-shot arming, hold and release on top of finger counts. Pure logic: no camera, no MediaPipe.
 
 Open palm (five fingers up) held for `arm_hold_ms` arms the recognizer for `armed_window_ms`.
-While armed, holding 1-5 fingers up for `pose_hold_ms` fires "fingers_<n>". A fist (zero) does
-nothing. A pose that has armed or fired must be released before it counts again, so
-"fingers_5" needs the palm to be closed or changed and then opened again.
+While armed, holding 1-5 fingers up for `pose_hold_ms` fires "fingers_<n>" and disarms. With no
+gesture in the window it disarms by itself. A fist (zero) does nothing. A pose that has armed or
+fired must be released before it counts again, so "fingers_5" needs the palm to be closed or
+changed and then opened again.
 """
 
 from dataclasses import dataclass
@@ -38,39 +39,29 @@ class Recognizer:
     def __init__(
         self,
         arm_hold_ms: int = 500,
-        armed_window_ms: int = 2000,
+        armed_window_ms: int = 2500,
         pose_hold_ms: int = 250,
-        cooldown_ms: int = 800,
         release_ms: int = 150,
     ):
         self.arm_hold = arm_hold_ms / 1000
         self.armed_window = armed_window_ms / 1000
         self.pose_hold = pose_hold_ms / 1000
-        self.cooldown = cooldown_ms / 1000
         self.release = release_ms / 1000
         self._fingers = FingerTracker()
         self._poses: dict[str, _Pose] = {}
         self._armed_until = 0.0
         self._armed_hand: str | None = None
-        self._cooldown_until = 0.0
         # Poses that must be released first: (hand, count) -> when it was last seen.
         self._locked: dict[tuple[str, int], float] = {}
         self.fingers: dict[str, list[bool]] = {}  # latest finger states, for display
 
     def state(self, now: float) -> str:
-        """ "cooldown", "armed" or "idle"."""
-        if now < self._cooldown_until:
-            return "cooldown"
-        if now < self._armed_until:
-            return "armed"
-        return "idle"
+        """ "armed" or "idle"."""
+        return "armed" if now < self._armed_until else "idle"
 
     def remaining(self, now: float) -> float:
-        """Seconds left in the current state, 0 when idle."""
-        state = self.state(now)
-        if state == "idle":
-            return 0.0
-        return (self._cooldown_until if state == "cooldown" else self._armed_until) - now
+        """Seconds left to make a gesture, 0 when idle."""
+        return max(self._armed_until - now, 0.0)
 
     def update(self, hands, now: float) -> list[Record]:
         """Feed one frame. hands: objects with .label, .score and .landmarks. now: seconds."""
@@ -105,8 +96,6 @@ class Recognizer:
             return None
         held = now - pose.since
         event = "open_palm" if pose.count == PALM else f"fingers_{pose.count}"
-        state = self.state(now)
-        armed = now < self._armed_until and hand.label == self._armed_hand
 
         def record(status: str, name: str = event, reason: str | None = None) -> Record | None:
             key = f"{status}:{reason}"
@@ -123,10 +112,8 @@ class Recognizer:
             if pose.reported is None:
                 return record("suppressed", reason="not_released")
             return None
-        if state == "cooldown":
-            return record("suppressed", reason="cooldown")
 
-        if state == "idle":
+        if self.state(now) == "idle":
             if pose.count != PALM:
                 return record("suppressed", reason="not_armed")
             if held < self.arm_hold:
@@ -136,8 +123,8 @@ class Recognizer:
             self._locked[hand.label, PALM] = now
             return record("armed")
 
-        if not armed:
+        if hand.label != self._armed_hand:
             return record("suppressed", reason="other_hand_armed")
-        self._cooldown_until = now + self.cooldown
+        self._armed_until = 0.0  # one shot
         self._locked[hand.label, pose.count] = now
         return record("fired", name=f"fingers_{pose.count}")
